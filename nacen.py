@@ -4,6 +4,7 @@ import string as _string
 import subprocess as _subprocess
 from functools import lru_cache as _lru_cache
 from io import StringIO as _StringIO
+from itertools import pairwise as _pairwise
 from math import nan as _nan
 from pathlib import Path as _Path
 from tempfile import TemporaryDirectory as _TemporaryDirectory
@@ -15,6 +16,7 @@ from Bio.Data.PDBData import protein_letters_3to1 as _protein_letters_3to1
 from Bio.PDB import PDBIO as _PDBIO, PDBParser as _PDBParser, Select as _Select
 from Bio.PDB.DSSP import make_dssp_dict as _make_dssp_dict
 from Bio.PDB.kdtrees import KDTree as _KDTree
+from Bio.PDB.Polypeptide import is_aa as _is_aa
 from Bio.PDB.Structure import Structure as _Structure
 from Bio.PDB.StructureBuilder import StructureBuilder as _StructureBuilder
 
@@ -44,12 +46,21 @@ class _PDBBuilder(_StructureBuilder):
     def __init__(self, lines):
         super().__init__()
         self.lines = lines
+        self._segments = {}
+
+    def set_line_counter(self, line_counter):
+        super().set_line_counter(line_counter)
+        # Biopython merges segments when a chain ID is reused after TER.
+        if self.lines[line_counter - 1][:6].strip() == "TER" and self.chain is not None:
+            chain = self.chain.id
+            self._segments[chain] = self._segments.get(chain, 0) + 1
 
     def init_atom(self, name, coord, *args, **kwargs):
         line = self.lines[self.line_counter - 1]
         coord = _np.array([line[30:38], line[38:46], line[46:54]], dtype=float)
         super().init_atom(name, coord, *args, **kwargs)
         if self.residue is not None and name == "CA":
+            self.residue.xtra["pdb_segment"] = self._segments.get(self.chain.id, 0)
             self.atom.xtra["pdb_charge"] = line[78:80].strip() or _nan
             self.atom.xtra["pdb_element"] = line[76:78].strip() or _nan
             if not line[60:66].strip():
@@ -67,14 +78,17 @@ def parsePDB(path: str | _Path) -> _Structure:
     """
     path = _Path(path)
     lines = path.read_text(encoding="ascii", errors="replace").splitlines(True)
+    # PDBParser omits blank coordinate lines from its builder line counter.
+    lines = [line for line in lines if line.strip()] or lines
     parser = _PDBParser(QUIET=True, structure_builder=_PDBBuilder(lines))
     return parser.get_structure(path.stem, _StringIO("".join(lines)))
 
 
 class _ProteinSelection(_Select):
-    """Apply Bio3D's insertion and alternate-location filters to one model."""
+    """Select protein residues and a consistent alternate location for DSSP."""
 
-    def __init__(self, model):
+    def __init__(self, model, keep_insertions):
+        self.keep_insertions = keep_insertions
         locations = (
             atom.altloc
             for chain in model
@@ -85,7 +99,9 @@ class _ProteinSelection(_Select):
         self.altloc = min(locations, default=" ")
 
     def accept_residue(self, residue):
-        return residue.id[2] == " " and residue.resname in _PROTEIN_RESIDUES
+        return residue.resname in _PROTEIN_RESIDUES and (
+            self.keep_insertions or residue.id[2] == " "
+        )
 
     def accept_atom(self, atom):
         if atom.altloc == " ":
@@ -93,6 +109,11 @@ class _ProteinSelection(_Select):
         alternatives = atom.parent[atom.id]
         has_blank = alternatives.is_disordered() == 2 and alternatives.disordered_has_id(" ")
         return atom.altloc == self.altloc and not has_blank
+
+    def _selected_atom(self, residue, name):
+        """Return the atom with the named ID in the conformer written to DSSP."""
+        atoms = (a for a in residue.get_unpacked_list() if a.id == name and self.accept_atom(a))
+        return next(atoms, None)
 
 
 def _annotations(model, selection, mkdssp):
@@ -125,20 +146,43 @@ def _annotations(model, selection, mkdssp):
     }
 
 
-def _residues_from_structure(pdb: _Structure, mkdssp: str | _Path) -> list[dict]:
-    """Build NACEN residue records from the first model of a structure.
+def _peptide_edges(model, retained, selection):
+    """Yield peptide bonds between consecutive polymer sites in coordinate order."""
+    for chain in model:
+        # A polymer residue omitted from the graph still occupies its position.
+        sites = (
+            retained.get((chain.id, residue.id))
+            for residue in chain
+            if residue.id[0] == " " or residue.resname in _PROTEIN_RESIDUES or _is_aa(residue)
+        )
+        for left, right in _pairwise(sites):
+            if left is None or right is None:
+                continue
+            left_node, left_residue = left
+            right_node, right_residue = right
+            if left_residue.xtra.get("pdb_segment", 0) != right_residue.xtra.get("pdb_segment", 0):
+                continue
+            carbon = selection._selected_atom(left_residue, "C")
+            nitrogen = selection._selected_atom(right_residue, "N")
+            if carbon is not None and nitrogen is not None and 0 < carbon - nitrogen < 1.8:
+                yield left_node, right_node
+
+
+def _residues_and_backbone(pdb: _Structure, mkdssp: str | _Path, backbone_mode: str):
+    """Build the residue records and backbone edges of the first model.
 
     Args:
         pdb: A Biopython structure, including any in-memory edits.
         mkdssp: Executable name or path to the DSSP program.
+        backbone_mode: Peptide continuity or legacy within-chain row adjacency.
 
     Returns:
-        Residues in PDB chain order, with C-alpha and DSSP fields from PDBInform.
+        Residues in PDB chain order, with C-alpha and DSSP fields, and backbone edges.
     """
     model = next(pdb.get_models(), None)
     if model is None:
-        return []
-    selection = _ProteinSelection(model)
+        return [], []
+    selection = _ProteinSelection(model, keep_insertions=backbone_mode == "peptide")
     candidates = [
         (chain.id, residue, atom)
         for chain in model
@@ -148,17 +192,21 @@ def _residues_from_structure(pdb: _Structure, mkdssp: str | _Path) -> list[dict]
         if atom.name == "CA" and selection.accept_atom(atom)
     ]
     if not candidates:
-        return []
+        return [], []
     annotations = _annotations(model, selection, mkdssp)
     rows = []
+    retained = {}
     for chain, residue, atom in candidates:
         key = (chain, residue.id)
         if key not in annotations:
             continue
         _, ss, acc, phi, psi = annotations[key][:5]
         resno = residue.id[1]
+        residue_number = f"{resno}{residue.id[2].strip()}"
+        node = f"{chain.strip() or 'NA'}:{residue_number}:{residue.resname}"
+        retained[key] = (node, residue)
         rows.append({
-            "id": f"{chain.strip() or 'NA'}:{resno}:{residue.resname}",
+            "id": node,
             "type": "ATOM",
             "eleno": atom.serial_number,
             "elety": atom.name,
@@ -180,9 +228,13 @@ def _residues_from_structure(pdb: _Structure, mkdssp: str | _Path) -> list[dict]
             "Phi": _nan if phi == 360 else phi,
             "PSi": _nan if psi == 360 else psi,
             "chain.1": chain,
-            "resno.1": str(resno),
+            "resno.1": residue_number,
         })
-    return rows
+    if backbone_mode == "legacy":
+        edges = [(a["id"], b["id"]) for a, b in _pairwise(rows) if a["chain"] == b["chain"]]
+    else:
+        edges = list(_peptide_edges(model, retained, selection))
+    return rows, edges
 
 
 def _normalize(values: _pd.Series) -> _pd.Series:
@@ -275,6 +327,7 @@ class NACEN:
         weight_type: str = "SAS",
         weight_file: str | _Path | None = None,
         mkdssp: str = "mkdssp",
+        backbone_mode: str = "peptide",
     ):
         """Annotate the first model and construct its contact and backbone edges.
 
@@ -285,18 +338,18 @@ class NACEN:
             weight_type: SAS, Mass, Hydrophobicity, Polarity, none, or others.
             weight_file: Tab-separated file with a header for the others mode.
             mkdssp: DSSP executable name or path.
+            backbone_mode: "peptide" retains insertion codes and tests C–N continuity.
+                "legacy" reproduces NACENpy 0.4.2 residue selection and backbone edges.
         """
-        rows = _residues_from_structure(pdb, mkdssp)
+        if backbone_mode not in ("peptide", "legacy"):
+            raise ValueError(f"Unknown backbone mode: {backbone_mode!r}")
+        rows, backbone_edges = _residues_and_backbone(pdb, mkdssp, backbone_mode)
         self.graph = _nx.Graph()
         self.contact_energy = _contact_energy(rows, residue_dis)
         weights = _node_weights(rows, weight_type, weight_file)
-        previous_by_chain = {}
         for row, weight in zip(rows, weights, strict=True):
-            node, chain = row["id"], row["chain"]
-            self.graph.add_node(node, **row, node_weight=float(weight))
-            if chain in previous_by_chain:
-                self.graph.add_edge(previous_by_chain[chain], node, backbone=True, contact=False)
-            previous_by_chain[chain] = node
+            self.graph.add_node(row["id"], **row, node_weight=float(weight))
+        self.graph.add_edges_from(backbone_edges, backbone=True, contact=False)
 
         selected = self.contact_energy[self.contact_energy["CE"] < energy_threshold]
         for pair in selected.itertuples(index=False):

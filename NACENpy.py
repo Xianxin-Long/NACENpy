@@ -292,13 +292,14 @@ def plot_graph(graph: nx.Graph, *, ax: Axes | None = None, seed: int = 0) -> Axe
     return ax
 
 
-def _plot_chains(graph, *, ax=None, seed=0):
+def _plot_chains(graph, *, ax=None, seed=0, excluded_r_edge=None):
     """Draw a chain-colored residue network with its interchain contacts highlighted.
 
     Args:
         graph: NACEN graph with chain, node_weight, and backbone attributes.
         ax: Optional Matplotlib axes.
         seed: Random seed for the Fruchterman-Reingold layout.
+        excluded_r_edge: Optional pair of residue IDs for a spurious R backbone edge.
 
     Returns:
         The drawing axes, or None for graphs with at least 1,000 nodes.
@@ -367,8 +368,37 @@ def _plot_chains(graph, *, ax=None, seed=0):
     if interface:
         handles.append(Line2D([], [], color="#A92667", lw=2,
                               label=f"Interchain contact ({len(interface)})"))
+    legend_columns = min(5, len(handles))
+    if excluded_r_edge is not None:
+        from matplotlib import patheffects
+        from matplotlib.patches import FancyArrowPatch
+
+        left, right = excluded_r_edge
+        if graph.has_edge(left, right):
+            raise ValueError("The R edge to annotate must be absent from the corrected graph.")
+        ink = "#49347A"
+        dash = (0, (5, 3))
+        # Draw the comparison on the completed layout, independently of its edges.
+        overlay = FancyArrowPatch(pos[left], pos[right], arrowstyle="-",
+                                  connectionstyle="arc3,rad=-0.24", shrinkA=4, shrinkB=4,
+                                  color=ink, linewidth=1.5, linestyle=dash, zorder=3)
+        overlay.set_path_effects([patheffects.withStroke(linewidth=3, foreground="white")])
+        ax.add_patch(overlay)
+        center_x = (pos[left][0] + pos[right][0]) / 2
+        for node in (left, right):
+            x, y = pos[node]
+            ax.scatter(x, y, s=210, facecolors="none", edgecolors=ink, linewidths=1.4, zorder=4)
+            side = -1 if x < center_x else 1
+            ax.annotate(node, (x, y), xytext=(11 * side, 12), textcoords="offset points",
+                        ha="right" if side < 0 else "left", va="bottom", color=ink,
+                        fontsize=9, fontweight="bold", zorder=5,
+                        bbox=dict(boxstyle="round,pad=0.2", facecolor="white", edgecolor="none"))
+        handles.append(Line2D([], [], color=ink, linewidth=1.5, linestyle=dash,
+                              label=f"Spurious R backbone edge\n(excluded from {graph.number_of_edges():,} corrected edges)"))
+        legend_columns = 3
     ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, -0.01),
-              ncol=min(5, len(handles)), frameon=False, fontsize=8, handlelength=1.5,
+              ncol=legend_columns, frameon=False, fontsize=8,
+              handlelength=3.2 if excluded_r_edge is not None else 1.5,
               columnspacing=1.6, labelcolor="#263744",
               title="Node diameter scales with residue weight", title_fontsize=8)
     ax.margins(0.06)
@@ -486,17 +516,20 @@ class NACEN:
         """Write eight metrics to the graph and return the NetP and Edgelist tables."""
         return analyze(self.graph)
 
-    def plot(self, *, ax=None, seed=0, color_by_chain=False):
+    def plot(self, *, ax=None, seed=0, color_by_chain=False, excluded_r_edge=None):
         """Draw the Fruchterman-Reingold layout using residue weights for node size.
 
         Args:
             ax: Optional Matplotlib axes.
             seed: Random seed for layout initialization.
             color_by_chain: Color residues by chain and highlight interchain contacts.
+            excluded_r_edge: Optional pair of residue IDs joined only in the original
+                R graph. Use the chain-colored layout and label this pair with a
+                dashed comparison line.
 
         Returns:
             The plot axes for graphs with fewer than 1,000 nodes, otherwise None.
         """
-        if color_by_chain:
-            return _plot_chains(self.graph, ax=ax, seed=seed)
+        if color_by_chain or excluded_r_edge is not None:
+            return _plot_chains(self.graph, ax=ax, seed=seed, excluded_r_edge=excluded_r_edge)
         return plot_graph(self.graph, ax=ax, seed=seed)

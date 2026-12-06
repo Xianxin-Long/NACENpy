@@ -51,13 +51,14 @@ edges = net.analysis()["Edgelist"]
 chains = {node: attrs["chain"] for node, attrs in net.graph.nodes(data=True)}
 interface = edges[edges["V1"].map(chains) != edges["V2"].map(chains)]
 
-print(len(net.graph), len(edges), len(interface))        # 278 residues, 747 edges, 12 interface contacts
-print(net.graph.has_edge("E:245:ASN", "I:1:ARG"))        # False
+spurious_r_edge = ("E:245:ASN", "I:1:ARG")
+print(len(net.graph), len(edges), len(interface))  # 278 residues, 747 edges, 12 interface contacts
+print(net.graph.has_edge(*spurious_r_edge))       # False
 print(interface.to_string(index=False))
-ax = net.plot(color_by_chain=True, seed=0)
+ax = net.plot(color_by_chain=True, seed=0, excluded_r_edge=spurious_r_edge)
 ax.figure.savefig("2PTC.png", dpi=180)
 ```
 
-![2PTC network, showing trypsin chain E, inhibitor chain I, and their 12 interchain contacts in magenta.](figures/2PTC.png)
+![2PTC network with 747 edges. Solid magenta lines mark 12 interchain contacts. A dashed purple line between the labeled E:245:ASN and I:1:ARG marks the spurious R backbone edge, excluded from the corrected network.](figures/2PTC.png)
 
 NACENpy is distributed under GPL-2.0-or-later. The six contact-energy matrices come from Wenying Yan and Bairong Shen’s original NACEN R package. [License](LICENSE) · [NACEN paper](https://doi.org/10.1021/acs.jcim.8b00146) · [AAindex residue properties](https://www.genome.jp/aaindex/)

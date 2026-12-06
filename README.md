@@ -63,22 +63,70 @@ ax.figure.savefig("2PTC.png", dpi=180)
 
 ![2PTC network with 747 edges. Solid magenta lines mark 12 interchain contacts. A dashed purple line between the labeled E:245:ASN and I:1:ARG marks the spurious R backbone edge, excluded from the corrected network.](figures/2PTC.png)
 
+## NACEN constructor
+
+Pass the structure as the first argument and the remaining parameters by keyword.
+
+| Parameter | Default | Meaning |
+| --- | --- | --- |
+| `pdb` | Required | A Biopython `Structure`, such as the object returned by `parsePDB(path)`. NACEN uses its first model. |
+| `residue_dis` | `7.0` | Exclusive Cα distance cutoff in ångströms. Residue pairs closer than this cutoff appear in `contact_energy`. |
+| `energy_threshold` | `0.0` | A distance-qualified pair becomes a contact edge when its contact energy is strictly below this value. Same-chain backbone edges are added independently. |
+| `weight_type` | `"SAS"` | Selects how to compute each residue's `node_weight`. The six case-sensitive choices are listed below. |
+| `weight_file` | `None` | Path to a tab-separated weight file with a header. Required for `"others"` and used only in that mode. |
+| `mkdssp` | `"mkdssp"` | Executable name resolved on `PATH`, or the path to a DSSP executable. |
+
+### Residue weight options
+
+The choice of `weight_type` affects the four weighted metrics and node sizes. All modes use the same graph topology. Built-in property scores are min–max scaled over the retained residues of the whole structure, including all chains.
+
+| `weight_type` | How the residue weight is calculated |
+| --- | --- |
+| `"SAS"` | Divide the absolute DSSP solvent-accessible area (Å²) by the amino acid's reference area from `CHOC760101`. The weight is one minus the min–max scaled ratio, so more buried residues receive higher weights. |
+| `"Mass"` | Min–max scaled amino acid molecular weight from `FASG760101`. |
+| `"Hydrophobicity"` | Min–max scaled hydrophobicity from `SWER830101`. |
+| `"Polarity"` | Min–max scaled polarizability from `CHAM820101`. Both network figures use this option. |
+| `"none"` | Assigns every residue a weight of 1. |
+| `"others"` | Uses the numeric values from `weight_file` directly, without rescaling. |
+
+### Custom residue weights
+
+With `weight_type="others"`, the **first TSV column must contain the weights**, one data row per retained residue in `list(net.graph)` order. The loader matches rows by position and ignores additional columns. An optional second column can hold residue IDs for checking. A missing or nonnumeric weight becomes `NaN`. A row-count mismatch raises `ValueError`.
+
+This example uses the `1UBQ.pdb` file downloaded above. It assigns Lys48 a weight of 0.8 and all other residues 0.2. For your own measurements, align the scores to the IDs from `template.graph` before writing the file.
+
+```python
+import pandas as pd
+from nacen import NACEN, parsePDB
+
+pdb = parsePDB("1UBQ.pdb")
+template = NACEN(pdb, weight_type="none")
+weights = pd.DataFrame({"weight": 0.2, "ID": list(template.graph)})
+weights.loc[weights["ID"] == "A:48:LYS", "weight"] = 0.8
+weights.to_csv("weights.tsv", sep="\t", index=False, na_rep="NaN")
+
+net = NACEN(pdb, weight_type="others", weight_file="weights.tsv")
+print(net.graph.nodes["A:48:LYS"]["node_weight"])  # 0.8
+```
+
 ## Residue metrics
 
-`net.analysis()["NetP"]` contains one row per residue. The same eight values are available on each graph node, for example `net.graph.nodes["A:48:LYS"]["B"]` for Lys48 in 1UBQ. For the first four metrics, each edge counts as one step. For the last four, let `wᵢ` be residue `i`'s `node_weight` and `S(x)ᵢ` its min–max scaled score, `(xᵢ − min(x)) / (max(x) − min(x))`. The minimum and maximum span all residues in the graph, including both chains of 2PTC.
+`net.analysis()["NetP"]` contains one row per residue. The same eight values are available on each graph node, for example `net.graph.nodes["A:48:LYS"]["B"]` for Lys48 in 1UBQ. Each edge counts as one step. Let $n$ be the total number of residues, $R_i$ the connected component containing $i$, $d_{ij}$ the shortest-path distance, and $t_i$ the number of triangles containing $i$. Let $P_i$ contain each unordered pair of mutually reachable residues other than $i$, once. For a pair $(s,t)$, $\sigma_{st}$ counts its shortest paths and $\sigma_{st}(i)$ counts those passing through $i$.
 
-| Output | Name | Definition for residue *i* |
+For the weighted metrics, $w_i$ is the node weight and $S(x)_i=(x_i-\min_j\tilde{x}_j)/(\max_j\tilde{x}_j-\min_j\tilde{x}_j)$. Here $\tilde{x}$ is a copy of $x$ with missing entries set to zero for the extrema. The scaling range spans the entire graph. A missing numerator or zero denominator gives `NaN`.
+
+| Output | Name | Definition for residue  `i` |
 | --- | --- | --- |
-| `K` | Degree | Number of distinct residues directly connected to *i*. |
-| `B` | Betweenness centrality | For each unordered pair of other residues, take the fraction of their shortest paths that pass through *i*. Sum those fractions over connected pairs, without dividing by the number of pairs. |
-| `C` | Closeness centrality | Reciprocal of the sum of shortest-path distances from *i* to all other residues. Following the original igraph convention, each unreachable residue contributes the total number of nodes to that sum. A zero sum gives `NaN`. |
-| `Tr` | Local clustering coefficient | Number of edges among the neighbors of *i*, divided by the number of possible edges among them, `K(K − 1)/2`. Undefined for fewer than two neighbors. |
-| `Kw` | Node-weighted degree | `wᵢ × S(K)ᵢ`. |
-| `Bw` | Node-weighted betweenness centrality | `wᵢ × S(B)ᵢ`. |
-| `Cw` | Node-weighted closeness centrality | `wᵢ × S(C)ᵢ`. |
-| `Tw` | Node-weighted complement of local clustering | `wᵢ × (1 − S(Tr)ᵢ)`. At the same positive node weight, a lower defined clustering coefficient gives a higher score. |
+| `K` | Degree | Number of distinct residues directly connected to  `i`. |
+| `B` | Betweenness centrality | $B_i=\displaystyle\sum_{(s,t)\in P_i}\frac{\sigma_{st}(i)}{\sigma_{st}}$ |
+| `C` | Closeness centrality | $C_i=\displaystyle\frac{1}{\sum_{j\in R_i}d_{ij}+n(n-\lvert R_i\rvert)}$ |
+| `Tr` | Local clustering coefficient | $\mathrm{Tr}_i=\displaystyle\frac{2t_i}{K_i(K_i-1)}$ |
+| `Kw` | Node-weighted degree | $K_{w,i}=w_i\,S(K)_i$ |
+| `Bw` | Node-weighted betweenness centrality | $B_{w,i}=w_i\,S(B)_i$ |
+| `Cw` | Node-weighted closeness centrality | $C_{w,i}=w_i\,S(C)_i$ |
+| `Tw` | Node-weighted complement of local clustering | $T_{w,i}=w_i\,[1-S(\mathrm{Tr})_i]$ |
 
-Missing values contribute zero when finding the scaling range and remain `NaN` in the output. A constant range also gives `NaN`. Terminal Gly76 in 1UBQ has only one neighbor, so both its `Tr` and its `Tw` are `NaN`.
+In the closeness formula, each unreachable residue contributes $n$ steps to the denominator. Terminal Gly76 in 1UBQ has only one neighbor, so both its `Tr` and its `Tw` are `NaN`.
 
 ## Figure settings
 

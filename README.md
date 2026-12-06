@@ -1,6 +1,6 @@
 # NACENpy
 
-NACENpy is a reimplementation of the **node-weighted amino acid contact energy network (NACEN)** method introduced by Yan et al. (2018) in *Node-Weighted Amino Acid Network Strategy for Characterization and Identification of Protein Functional Residues*. [DOI: 10.1021/acs.jcim.8b00146](https://doi.org/10.1021/acs.jcim.8b00146). **NACENpy fixes spurious backbone connections across chain boundaries and corrects 15 errors in the original R package’s contact energy matrices.**
+NACENpy is a reimplementation of the **node-weighted amino acid contact energy network (NACEN)** method introduced by Yan et al. (2018) in *Node-Weighted Amino Acid Network Strategy for Characterization and Identification of Protein Functional Residues*. [DOI: 10.1021/acs.jcim.8b00146](https://doi.org/10.1021/acs.jcim.8b00146). **NACENpy prevents spurious backbone edges between chains and corrects 15 contact energy entries in the original R package to match the values published by Zhang and Kim.**
 
 Import `parsePDB` and `NACEN` from `nacen`. Use `parsePDB` to read a structure with Biopython and `NACEN` to build its residue network using mkdssp and NetworkX. On that instance, call `analyze()` to compute the residue metrics and return them with the edge list, or `plot()` to draw the network.
 
@@ -60,6 +60,8 @@ ax.figure.savefig("2PTC.png", dpi=180)
 
 ![2PTC network with 748 edges. Solid magenta lines mark 12 interchain contacts. The dashed purple arc between E:245:ASN and I:1:ARG marks the spurious R backbone edge and is excluded from the count.](figures/2PTC.png)
 
+Both networks have **748 edges** and share **747**. The dashed line marks the spurious `E:245:ASN`–`I:1:ARG` backbone edge in the original R graph. NACENpy also recovers the intrachain `E:198:PRO`–`E:212:ILE` contact.
+
 **Seven of the 1,140 candidate energies differ from the original R package** in 2PTC. All seven are within a chain. Only `E:198:PRO`–`E:212:ILE` crosses zero and adds a contact.
 
 | Residue ID pairs | Original R (RT) | Zhang–Kim (RT) |
@@ -71,7 +73,7 @@ ax.figure.savefig("2PTC.png", dpi=180)
 
 Compared with NACENpy 0.4.1, only those three CYS–CYS energies changed in 2PTC. All 290 energies in 1UBQ agree with both 0.4.1 and the original R package. Rerunning both examples with the Figure 1 tables reproduced the 0.4.1 edge lists, all eight per-residue metrics, and both PNGs exactly.
 
-**Independent R check.** We reran the R implementation using the Figure 1 matrices, within-chain backbone edges, mkdssp 4.6.1, and polarity weights. R and Python agreed on every candidate energy and every edge in both structures. For 2PTC, the largest absolute difference among the 2,222 residue metric values defined in both implementations was **9.10 × 10⁻¹³**. At the degree-one residue `E:245:ASN`, both report undefined `Tr`. Python also returns `NaN` for `Tw`, while R returns 0.327628.
+**Agreement with R after applying both fixes.** We reran the R implementation using the Figure 1 matrices, within-chain backbone edges, mkdssp 4.6.1, and polarity weights. R and Python agreed on every candidate energy and every edge in both structures. For 2PTC, the largest absolute difference among the 2,222 residue metric values defined in both implementations was **9.10 × 10⁻¹³**. At the degree-one residue `E:245:ASN`, both report undefined `Tr`. Python also returns `NaN` for `Tw`, while R returns 0.327628.
 
 ## The chain-boundary fix
 

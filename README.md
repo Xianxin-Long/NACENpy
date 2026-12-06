@@ -10,7 +10,29 @@ NACENpy is distributed under GPL-2.0-or-later. The six contact-energy matrices c
 
 The original R package adds a backbone edge between each pair of consecutive rows in its residue table. In a complex, the last row of one chain can sit immediately before the first row of another. For the trypsin–inhibitor complex **2PTC**, this connects `E:245:ASN` to `I:1:ARG` even though their Cα atoms are **45.669 Å apart**.
 
-NACENpy adds backbone edges **within each chain**. It checks every pair of chains for spatial contacts using the same defaults as R: a Cα distance below 7 Å and a contact energy below zero. On 2PTC, this removes exactly one edge (748 → 747) and **retains all 12 interchain contacts**. After deleting that one edge in R and rerunning its analyzer, the largest absolute difference across mutually defined residue metrics was `9.10e-13`. The only missing-value difference was `Tw` for `E:245:ASN`, which has one neighbor in the corrected graph. [2PTC structure](https://www.rcsb.org/structure/2PTC)
+NACENpy adds backbone edges **within each chain** and tests residues across chains for spatial contacts. The default cutoffs are a Cα distance below 7 Å and a contact energy below zero. The chain-boundary fix alone removes the spurious edge and gives 747 edges in 2PTC. Correcting the β–β energy for PRO–ILE also restores one contact **within chain E**, between `E:198:PRO` and `E:212:ILE` (5.173 Å). The original R graph and the current NACENpy graph each have **748 edges**, with **747 in common**. All **12 interchain contacts** are preserved. [2PTC structure](https://www.rcsb.org/structure/2PTC)
+
+## Contact-energy matrix corrections
+
+Exchanging the two residues in a contact must give the same energy when each residue keeps its secondary structure. We checked all six 20 × 20 tables from the R package. Nine pairs depended on input order in the original tables, six in helix–helix (`AA`) and three in strand–strand (`BB`). Coil–coil (`CC`) was already symmetric. The table lists the cell changed in each pair. Both directions now give the corrected value, in units of RT. [Zhang and Kim (2000), Figure 1](https://doi.org/10.1073/pnas.040573597)
+
+| Matrix | Row | Column | Original R value | Corrected value | AAindex3 value |
+| --- | --- | --- | ---: | ---: | ---: |
+| AA | ARG | PHE | −0.29 | −0.39 | −0.39 |
+| AA | ASN | PRO | +0.39 | +0.59 | +0.59 |
+| AA | GLY | CYS | −2.53 | −2.35 | −2.35 |
+| AA | GLU | TYR | −0.21 | −0.12 | −0.12 |
+| AA | GLY | ILE | −2.51 | −2.15 | −2.15 |
+| AA | PHE | VAL | −2.93 | −2.39 | −2.39 |
+| BB | PRO | ILE | +1.59 | −1.59 | −1.6 |
+| BB | TRP | LEU | −2.93 | −2.83 | −2.8 |
+| BB | MET | THR | −1.04 | −1.40 | −1.40 |
+
+For each pair, we retained the original two-decimal value from the direction that agrees with AAindex3 (`ZHAC000101` for AA and `ZHAC000104` for BB). AAindex gives one decimal for β–β PRO–ILE and TRP–LEU. Only PRO–ILE changes sign. In a two-chain test with one β-strand residue per chain and a Cα distance of 5 Å, either input order now gives −1.59 and one contact at the default threshold. [AAindex3 contact potentials](https://www.genome.jp/ftp/db/community/aaindex/aaindex3)
+
+In the mixed tables (`AB`, `AC`, `BC`), the row and column specify different environments. For example, helical ALA with strand ARG has energy +1.26, and helical ARG with strand ALA has energy +0.56. NACENpy uses the helical residue as the row in either input order for this table. Swapping the two complete residue records now gives the same energy for every entry in all six tables. [Zhang and Kim (2000), Table 2](https://pmc.ncbi.nlm.nih.gov/articles/PMC15966/)
+
+The R tables also differ from AAindex at some entries where input order has no effect. For example, coil–coil CYS–CYS is −2.47 in R and NACENpy, and −2.42 in AAindex (`ZHAC000106`). The nine corrections above address order-dependent energies. [AAindex3 contact potentials](https://www.genome.jp/ftp/db/community/aaindex/aaindex3)
 
 ## Installation
 
@@ -56,14 +78,19 @@ chains = {node: attrs["chain"] for node, attrs in net.graph.nodes(data=True)}
 interface = edges[edges["V1"].map(chains) != edges["V2"].map(chains)]
 
 spurious_r_edge = ("E:245:ASN", "I:1:ARG")
-print(len(net.graph), len(edges), len(interface))  # 278 residues, 747 edges, 12 interface contacts
-print(net.graph.has_edge(*spurious_r_edge))       # False
+print(len(net.graph), len(edges), len(interface))  # 278 residues, 748 edges, 12 interface contacts
+print(net.graph.has_edge(*spurious_r_edge))        # False
+print(net.graph.has_edge("E:198:PRO", "E:212:ILE"))  # True
 print(interface.to_string(index=False))
 ax = net.plot(color_by_chain=True, seed=0, excluded_r_edge=spurious_r_edge)
 ax.figure.savefig("2PTC.png", dpi=180)
 ```
 
-![2PTC network with 747 edges. Solid magenta lines mark 12 interchain contacts. A dashed purple line between the labeled E:245:ASN and I:1:ARG marks the spurious R backbone edge, excluded from the corrected network.](figures/2PTC.png)
+![2PTC network with 748 edges. Solid magenta lines mark 12 interchain contacts. The dashed purple arc between E:245:ASN and I:1:ARG marks the spurious R backbone edge and is excluded from the count.](figures/2PTC.png)
+
+Four of the 1,140 distance-qualified pairs changed energy, all within chain E. TRP51–LEU105 and TRP51–LEU108 each changed from −2.93 to −2.83, MET180–THR229 from −1.04 to −1.40, and PRO198–ILE212 from +1.59 to −1.59. Only PRO198–ILE212 crossed the default threshold and changed the network. All 290 candidate energies in the 1UBQ example above were unchanged.
+
+**Agreement with R on the same graph.** After removing the spurious backbone edge and adding PRO198–ILE212 in the R graph, we reran the original R analyzer with polarity weights. Across 278 residues and eight metrics, the largest absolute difference among the 2,222 values defined in both implementations was **9.10 × 10⁻¹³**. At the degree-one residue `E:245:ASN`, both report undefined `Tr`. Python also returns `NaN` for `Tw`, while R returns 0.327628.
 
 ## NACEN constructor
 
@@ -137,5 +164,5 @@ In the closeness formula, each unreachable residue contributes $n$ steps to the 
 | Layout | NetworkX Fruchterman–Reingold in 2D, with `method="force"`, `weight=None`, `seed=0`, and up to 500 iterations. The first residue is fixed at the origin. The final drawing is rotated to align its long axis horizontally. Distances on the page reflect this layout. Physical distances are measured from the PDB coordinates. |
 | Node size and color | `weight_type="Polarity"` min–max scales the AAindex polarizability values (`CHAM820101`) across the structure. Marker area is `200 × wᵢ²` in points², so diameter scales linearly with the residue weight. With `color_by_chain=True`, chain A in 1UBQ and chain E in 2PTC are teal, and chain I in 2PTC is orange. |
 | Network edges | Backbone edges are slate (`#546477`, 0.85 pt). Other intrachain contacts are light gray (`#A5AFB8`, 0.65 pt). Interchain contacts are solid magenta (`#A92667`, 1.55 pt). An edge qualifying as both a backbone edge and a contact is drawn once in the backbone style. |
-| 2PTC comparison overlay | `excluded_r_edge=("E:245:ASN", "I:1:ARG")` labels both residues and draws a dashed purple arc. It is drawn after layout and excluded from all metrics and the count of 747 edges. |
-| Export | Matplotlib canvas of 8 × 5.6 inches, equal axis scaling, PNG at 180 dpi (1440 × 1008 pixels). |
+| 2PTC comparison overlay | `excluded_r_edge=("E:245:ASN", "I:1:ARG")` labels both residues and draws a dashed purple arc. It is drawn after layout and excluded from all metrics and the count of 748 edges. |
+| Export | Matplotlib canvas of 8 × 5.6 inches, equal axis scaling, PNG at 180 dpi. The two exported images are 1440 × 1007 pixels. |

@@ -4,6 +4,8 @@ NACENpy implements the **node-weighted amino acid contact energy network (NACEN)
 
 The `nacen` module builds the residue network from a protein structure using Biopython, mkdssp, and NetworkX. Call `analysis()` to get the residue metrics and edge list, or `plot()` to draw the network.
 
+NACENpy is distributed under GPL-2.0-or-later. The six contact-energy matrices come from Wenying Yan and Bairong Shen’s original NACEN R package. [License](LICENSE) · [AAindex residue properties](https://www.genome.jp/aaindex/)
+
 ## The chain-boundary fix
 
 The original R package adds a backbone edge between each pair of consecutive rows in its residue table. In a complex, the last row of one chain can sit immediately before the first row of another. For the trypsin–inhibitor complex **2PTC**, this connects `E:245:ASN` to `I:1:ARG` even though their Cα atoms are **45.669 Å apart**.
@@ -137,5 +139,3 @@ In the closeness formula, each unreachable residue contributes $n$ steps to the 
 | Network edges | Backbone edges are slate (`#546477`, 0.85 pt). Other intrachain contacts are light gray (`#A5AFB8`, 0.65 pt). Interchain contacts are solid magenta (`#A92667`, 1.55 pt). An edge qualifying as both a backbone edge and a contact is drawn once in the backbone style. |
 | 2PTC comparison overlay | `excluded_r_edge=("E:245:ASN", "I:1:ARG")` labels both residues and draws a dashed purple arc. It is drawn after layout and excluded from all metrics and the count of 747 edges. |
 | Export | Matplotlib canvas of 8 × 5.6 inches, equal axis scaling, PNG at 180 dpi (1440 × 1008 pixels). |
-
-NACENpy is distributed under GPL-2.0-or-later. The six contact-energy matrices come from Wenying Yan and Bairong Shen’s original NACEN R package. [License](LICENSE) · [AAindex residue properties](https://www.genome.jp/aaindex/)

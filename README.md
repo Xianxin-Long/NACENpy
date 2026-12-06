@@ -2,7 +2,7 @@
 
 NACENpy implements the **node-weighted amino acid contact energy network (NACEN)** method introduced by Yan et al. (2018) in *Node-Weighted Amino Acid Network Strategy for Characterization and Identification of Protein Functional Residues*. [DOI: 10.1021/acs.jcim.8b00146](https://doi.org/10.1021/acs.jcim.8b00146)
 
-The `nacen` module builds the residue network from a protein structure using Biopython, mkdssp, and NetworkX. Call `analysis()` to get the residue metrics and edge list, or `plot()` to draw the network.
+Import `parsePDB` and `NACEN` from `nacen`. Use `parsePDB` to read a structure with Biopython and `NACEN` to build its residue network using mkdssp and NetworkX. On that instance, call `analyze()` to compute the residue metrics and return them with the edge list, or `plot()` to draw the network.
 
 NACENpy is distributed under GPL-2.0-or-later. The six contact-energy matrices come from Wenying Yan and Bairong Shen’s original NACEN R package. [License](LICENSE) · [AAindex residue properties](https://www.genome.jp/aaindex/)
 
@@ -32,7 +32,7 @@ from nacen import NACEN, parsePDB
 
 urlretrieve("https://files.rcsb.org/download/1UBQ.pdb", "1UBQ.pdb")
 net = NACEN(parsePDB("1UBQ.pdb"), weight_type="Polarity")
-metrics = net.analysis()["NetP"].set_index("ID")
+metrics = net.analyze()["NetP"].set_index("ID")
 
 print(metrics.loc["A:48:LYS", ["K", "B", "C", "Tr", "Kw", "Bw", "Cw", "Tw"]])
 ax = net.plot(color_by_chain=True, seed=0)
@@ -51,7 +51,7 @@ from nacen import NACEN, parsePDB
 
 urlretrieve("https://files.rcsb.org/download/2PTC.pdb", "2PTC.pdb")
 net = NACEN(parsePDB("2PTC.pdb"), weight_type="Polarity")
-edges = net.analysis()["Edgelist"]
+edges = net.analyze()["Edgelist"]
 chains = {node: attrs["chain"] for node, attrs in net.graph.nodes(data=True)}
 interface = edges[edges["V1"].map(chains) != edges["V2"].map(chains)]
 
@@ -113,7 +113,7 @@ print(net.graph.nodes["A:48:LYS"]["node_weight"])  # 0.8
 
 ## Residue metrics
 
-`net.analysis()["NetP"]` contains one row per residue. The same eight values are available on each graph node, for example `net.graph.nodes["A:48:LYS"]["B"]` for Lys48 in 1UBQ. Each edge counts as one step. Let $n$ be the total number of residues, $R_i$ the connected component containing $i$, $d_{ij}$ the shortest-path distance, and $t_i$ the number of triangles containing $i$. Let $P_i$ contain each unordered pair of mutually reachable residues other than $i$, once. For a pair $(s,t)$, $\sigma_{st}$ counts its shortest paths and $\sigma_{st}(i)$ counts those passing through $i$.
+`net.analyze()["NetP"]` contains one row per residue. The same eight values are available on each graph node, for example `net.graph.nodes["A:48:LYS"]["B"]` for Lys48 in 1UBQ. Each edge counts as one step. Let $n$ be the total number of residues, $R_i$ the connected component containing $i$, $d_{ij}$ the shortest-path distance, and $t_i$ the number of triangles containing $i$. Let $P_i$ contain each unordered pair of mutually reachable residues other than $i$, once. For a pair $(s,t)$, $\sigma_{st}$ counts its shortest paths and $\sigma_{st}(i)$ counts those passing through $i$.
 
 For the weighted metrics, $w_i$ is the node weight and $S(x)_i=(x_i-\min_j\tilde{x}_j)/(\max_j\tilde{x}_j-\min_j\tilde{x}_j)$. Here $\tilde{x}$ is a copy of $x$ with missing entries set to zero for the extrema. The scaling range spans the entire graph. A missing numerator or zero denominator gives `NaN`.
 

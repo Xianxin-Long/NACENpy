@@ -105,6 +105,17 @@ The largest betweenness difference occurred at `E:226:GLY` (240.001 in R and 1,3
 
 In 2PTC, removing the spurious interchain edge leaves `E:245:ASN` with one neighbor. R gives this residue `Tr = 0` and `Tw = 0.327628`, and NACENpy gives `NaN` for both. This leaves 277 shared 2PTC residues with paired finite values for `Tr` and `Tw`, and 278 for each other metric.
 
+### Runtime on 1UBQ and 2PTC
+
+We measured wall time from reading the local PDB through DSSP, graph construction, and return of the edge list and all eight residue metrics. NACENpy ran `NACEN(parsePDB(path), weight_type="Polarity").analyze()`. R ran `NACENConstructor()` with polarity weights and plotting disabled, followed by `NACENAnalyzer()`. Interpreter startup, package imports, PDB downloads, and figure generation were outside the timed interval.
+
+| Structure | NACENpy median [Q1–Q3], s | Original R median [Q1–Q3], s | Ratio of medians (R / NACENpy) |
+| --- | ---: | ---: | ---: |
+| 1UBQ | 1.740 [1.736–1.746] | 1.881 [1.861–1.898] | 1.08× |
+| 2PTC | 1.936 [1.920–1.945] | 2.078 [2.065–2.087] | 1.07× |
+
+Each median and quartile uses 12 timed runs on an Intel Core i5-13600KF workstation running Windows build 26200. We ran four sessions sequentially (Python, R, R, Python). Each session warmed up once per structure, then timed six runs per structure, alternating which PDB ran first. NACENpy 0.6.0 used Python 3.13.0, Biopython 1.85, and NetworkX 3.6.1. Both implementations used mkdssp 4.6.1. The R timing includes the Windows adapter that adds a PDB header and requests DSSP text output for bio3d.
+
 ## Contact energies from Zhang–Kim Figure 1
 
 Zhang and Kim derived environment-dependent residue contact energies from 407 protein domains. Their Figure 1 gives energies in units of RT for helix (A), β-strand (B), and coil (C). We transcribed all **1,830 printed values** and checked them against the R package's `EnergyParameters.rda`. Each same-environment triangle supplies 210 values including its diagonal, and each mixed-environment table supplies 400. Expanding the triangles gives the six 20 × 20 CSVs used by NACENpy. [Original paper](https://doi.org/10.1073/pnas.040573597) · [Figure 1 scan](https://figures.semanticscholar.org/8affde2d116a537b6c03682b5587f74cf1083af8/3-Figure1-1.png)

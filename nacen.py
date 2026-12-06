@@ -5,7 +5,6 @@ from __future__ import annotations
 import string
 import subprocess
 from functools import lru_cache
-from importlib.resources import files
 from io import StringIO
 from math import nan
 from pathlib import Path
@@ -408,8 +407,7 @@ def _plot_chains(graph, *, ax=None, seed=0, excluded_r_edge=None):
 
 @lru_cache(maxsize=None)
 def _table(name):
-    with files("NACENpy_data").joinpath(f"{name}.csv").open("rb") as stream:
-        return pd.read_csv(stream, index_col=0)
+    return pd.read_csv(Path(__file__).with_name("data") / f"{name}.csv", index_col=0)
 
 
 def _node_weights(rows, weight_type, weight_file):

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "NACENpy"
-version = "0.2.0"
+version = "0.3.0"
 description = "Residue contact-energy networks from protein structures"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -23,8 +23,8 @@ dependencies = [
 Repository = "https://github.com/Xianxin-Long/NACENpy"
 
 [tool.setuptools]
-py-modules = ["NACENpy"]
-packages = ["NACENpy_data"]
+py-modules = ["nacen"]
+packages = ["data"]
 
 [tool.setuptools.package-data]
-NACENpy_data = ["*.csv"]
+data = ["*.csv"]

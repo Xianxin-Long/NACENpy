@@ -1,44 +1,10 @@
 # NACENpy
 
-NACENpy is a reimplementation of the **node-weighted amino acid contact energy network (NACEN)** method introduced by Yan et al. (2018) in *Node-Weighted Amino Acid Network Strategy for Characterization and Identification of Protein Functional Residues*. [DOI: 10.1021/acs.jcim.8b00146](https://doi.org/10.1021/acs.jcim.8b00146). NACENpy fixes spurious backbone connections across chain boundaries and corrects 15 errors in the original R package’s contact energy matrices.
+NACENpy is a reimplementation of the **node-weighted amino acid contact energy network (NACEN)** method introduced by Yan et al. (2018) in *Node-Weighted Amino Acid Network Strategy for Characterization and Identification of Protein Functional Residues*. [DOI: 10.1021/acs.jcim.8b00146](https://doi.org/10.1021/acs.jcim.8b00146). **NACENpy fixes spurious backbone connections across chain boundaries and corrects 15 errors in the original R package’s contact energy matrices.**
 
 Import `parsePDB` and `NACEN` from `nacen`. Use `parsePDB` to read a structure with Biopython and `NACEN` to build its residue network using mkdssp and NetworkX. On that instance, call `analyze()` to compute the residue metrics and return them with the edge list, or `plot()` to draw the network.
 
 NACENpy is distributed under GPL-2.0-or-later. Its six contact-energy tables use the values published by Zhang and Kim in Figure 1. Yan and Shen's original NACEN R package supplied the starting tables. AAindex supplies the residue properties used for node weights. [Zhang and Kim (2000)](https://doi.org/10.1073/pnas.040573597) · [AAindex](https://www.genome.jp/aaindex/) · [License](LICENSE)
-
-## The chain-boundary fix
-
-The original R package adds a backbone edge between each pair of consecutive rows in its residue table. In a complex, the last row of one chain can sit immediately before the first row of another. For the trypsin–inhibitor complex **2PTC**, this connects `E:245:ASN` to `I:1:ARG` even though their Cα atoms are **45.669 Å apart**.
-
-NACENpy adds backbone edges **within each chain** and tests residues across chains for spatial contacts. The default cutoffs are a Cα distance below 7 Å and a contact energy below zero. The chain-boundary fix alone removes the spurious edge and gives 747 edges in 2PTC. Correcting the β–β energy for PRO–ILE also restores one contact **within chain E**, between `E:198:PRO` and `E:212:ILE` (5.173 Å). The original R graph and the current NACENpy graph each have **748 edges**, with **747 in common**. All **12 interchain contacts** are preserved. [2PTC structure](https://www.rcsb.org/structure/2PTC)
-
-## Contact energies from Zhang–Kim Figure 1
-
-Zhang and Kim derived environment-dependent residue contact energies from 407 protein domains. Their Figure 1 gives energies in units of RT for helix (A), β-strand (B), and coil (C). We transcribed all **1,830 printed values** and checked them against the R package's `EnergyParameters.rda`. Each same-environment triangle supplies 210 values including its diagonal, and each mixed-environment table supplies 400. Expanding the triangles gives the six 20 × 20 CSVs used by NACENpy. [Original paper](https://doi.org/10.1073/pnas.040573597) · [Figure 1 scan](https://figures.semanticscholar.org/8affde2d116a537b6c03682b5587f74cf1083af8/3-Figure1-1.png)
-
-The table lists **all 15 cells** where the original NACEN R package (0.1.0) differs from the figure. In AA and BB, the reverse entry in R already held the printed value. Version 0.4.1 corrected those nine cells. Version 0.4.2 corrects the six entries in AB, BC, and CC. All 400 cells in AC agree with the paper.
-
-| Matrix (row, column environment) | Row residue | Column residue | Original R | Zhang–Kim / NACENpy (RT) |
-| --- | --- | --- | ---: | ---: |
-| AA (helix, helix) | ARG | PHE | −0.29 | −0.39 |
-| AA | ASN | PRO | +0.39 | +0.59 |
-| AA | GLU | TYR | −0.21 | −0.12 |
-| AA | GLY | CYS | −2.53 | −2.35 |
-| AA | GLY | ILE | −2.51 | −2.15 |
-| AA | PHE | VAL | −2.93 | −2.39 |
-| AB (helix, strand) | ALA | MET | −0.91 | −0.90 |
-| AB | ALA | THR | −0.40 | −0.04 |
-| AB | GLY | ALA | −0.42 | −0.40 |
-| BB (strand, strand) | MET | THR | −1.04 | −1.40 |
-| BB | PRO | ILE | +1.59 | −1.59 |
-| BB | TRP | LEU | −2.93 | −2.83 |
-| BC (strand, coil) | ALA | VAL | −1.15 | −1.55 |
-| BC | MET | LEU | −1.22 | −1.12 |
-| CC (coil, coil) | CYS | CYS | −2.47 | −2.42 |
-
-The mixed tables preserve the environment of each residue. For example, helical ALA with strand ARG gives +1.26, and helical ARG with strand ALA gives +0.56. Swapping two complete residue records gives the same energy across all six tables. Only the BB PRO–ILE correction changes the sign at the default threshold. In a two-chain test at a Cα distance of 5 Å, β-PRO and β-ILE now give −1.59 and one edge in either input order.
-
-Figure 1 also resolves differences with the AAindex3 transcription. It gives −0.49 for AB[HIS, TRP] and −1.93 for AA[TRP, VAL]. AAindex3 lists −49.00 and −1.82, respectively. For AB[GLY, LYS], a dotted β label overlaps the last digit. Comparison with clear 8 and 9 glyphs elsewhere in the same panel supports the reading **+1.59**, which is the value used here. [Figure 1 scan](https://figures.semanticscholar.org/8affde2d116a537b6c03682b5587f74cf1083af8/3-Figure1-1.png) · [AAindex3 entries ZHAC000101–ZHAC000106](https://www.genome.jp/ftp/db/community/aaindex/aaindex3)
 
 ## Installation
 
@@ -106,6 +72,40 @@ ax.figure.savefig("2PTC.png", dpi=180)
 Compared with NACENpy 0.4.1, only those three CYS–CYS energies changed in 2PTC. All 290 energies in 1UBQ agree with both 0.4.1 and the original R package. Rerunning both examples with the Figure 1 tables reproduced the 0.4.1 edge lists, all eight per-residue metrics, and both PNGs exactly.
 
 **Independent R check.** We reran the R implementation using the Figure 1 matrices, within-chain backbone edges, mkdssp 4.6.1, and polarity weights. R and Python agreed on every candidate energy and every edge in both structures. For 2PTC, the largest absolute difference among the 2,222 residue metric values defined in both implementations was **9.10 × 10⁻¹³**. At the degree-one residue `E:245:ASN`, both report undefined `Tr`. Python also returns `NaN` for `Tw`, while R returns 0.327628.
+
+## The chain-boundary fix
+
+The original R package adds a backbone edge between each pair of consecutive rows in its residue table. In a complex, the last row of one chain can sit immediately before the first row of another. For the trypsin–inhibitor complex **2PTC**, this connects `E:245:ASN` to `I:1:ARG` even though their Cα atoms are **45.669 Å apart**.
+
+NACENpy adds backbone edges **within each chain** and tests residues across chains for spatial contacts. The default cutoffs are a Cα distance below 7 Å and a contact energy below zero. The chain-boundary fix alone removes the spurious edge and gives 747 edges in 2PTC. Correcting the β–β energy for PRO–ILE also restores one contact **within chain E**, between `E:198:PRO` and `E:212:ILE` (5.173 Å). The original R graph and the current NACENpy graph each have **748 edges**, with **747 in common**. All **12 interchain contacts** are preserved. [2PTC structure](https://www.rcsb.org/structure/2PTC)
+
+## Contact energies from Zhang–Kim Figure 1
+
+Zhang and Kim derived environment-dependent residue contact energies from 407 protein domains. Their Figure 1 gives energies in units of RT for helix (A), β-strand (B), and coil (C). We transcribed all **1,830 printed values** and checked them against the R package's `EnergyParameters.rda`. Each same-environment triangle supplies 210 values including its diagonal, and each mixed-environment table supplies 400. Expanding the triangles gives the six 20 × 20 CSVs used by NACENpy. [Original paper](https://doi.org/10.1073/pnas.040573597) · [Figure 1 scan](https://figures.semanticscholar.org/8affde2d116a537b6c03682b5587f74cf1083af8/3-Figure1-1.png)
+
+The table lists **all 15 cells** where the original NACEN R package (0.1.0) differs from the figure. In AA and BB, the reverse entry in R already held the printed value. Version 0.4.1 corrected those nine cells. Version 0.4.2 corrects the six entries in AB, BC, and CC. All 400 cells in AC agree with the paper.
+
+| Matrix (row, column environment) | Row residue | Column residue | Original R | Zhang–Kim / NACENpy (RT) |
+| --- | --- | --- | ---: | ---: |
+| AA (helix, helix) | ARG | PHE | −0.29 | −0.39 |
+| AA | ASN | PRO | +0.39 | +0.59 |
+| AA | GLU | TYR | −0.21 | −0.12 |
+| AA | GLY | CYS | −2.53 | −2.35 |
+| AA | GLY | ILE | −2.51 | −2.15 |
+| AA | PHE | VAL | −2.93 | −2.39 |
+| AB (helix, strand) | ALA | MET | −0.91 | −0.90 |
+| AB | ALA | THR | −0.40 | −0.04 |
+| AB | GLY | ALA | −0.42 | −0.40 |
+| BB (strand, strand) | MET | THR | −1.04 | −1.40 |
+| BB | PRO | ILE | +1.59 | −1.59 |
+| BB | TRP | LEU | −2.93 | −2.83 |
+| BC (strand, coil) | ALA | VAL | −1.15 | −1.55 |
+| BC | MET | LEU | −1.22 | −1.12 |
+| CC (coil, coil) | CYS | CYS | −2.47 | −2.42 |
+
+The mixed tables preserve the environment of each residue. For example, helical ALA with strand ARG gives +1.26, and helical ARG with strand ALA gives +0.56. Swapping two complete residue records gives the same energy across all six tables. Only the BB PRO–ILE correction changes the sign at the default threshold. In a two-chain test at a Cα distance of 5 Å, β-PRO and β-ILE now give −1.59 and one edge in either input order.
+
+Figure 1 also resolves differences with the AAindex3 transcription. It gives −0.49 for AB[HIS, TRP] and −1.93 for AA[TRP, VAL]. AAindex3 lists −49.00 and −1.82, respectively. For AB[GLY, LYS], a dotted β label overlaps the last digit. Comparison with clear 8 and 9 glyphs elsewhere in the same panel supports the reading **+1.59**, which is the value used here. [Figure 1 scan](https://figures.semanticscholar.org/8affde2d116a537b6c03682b5587f74cf1083af8/3-Figure1-1.png) · [AAindex3 entries ZHAC000101–ZHAC000106](https://www.genome.jp/ftp/db/community/aaindex/aaindex3)
 
 ## NACEN constructor
 

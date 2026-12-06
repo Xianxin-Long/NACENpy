@@ -73,53 +73,43 @@ Backbone edges join consecutive polymer positions in the original chain segment 
 
 Spatial contacts are tested independently within and across chains. At the default cutoffs a pair with Cα distance below 7 Å and contact energy below zero has `contact=True`. Either or both edge flags can be true. In 2PTC, `E:220:CYS` and `E:221:GLN` qualify as a spatial contact. Their backbone passes through `E:221A:ALA`, so the direct CYS–GLN edge has `backbone=False, contact=True`.
 
-### Comparison with NACENpy 0.4.2
+## Comparison with the original NACEN R package
 
-Version 0.4.2 filtered out insertion-coded residues before DSSP and connected consecutive retained rows within each chain. The original NACEN R package also joined the last row of one chain to the first row of the next. Both Python versions use the same Zhang–Kim energy tables. [NACENpy 0.4.2 source](https://github.com/Xianxin-Long/NACENpy/tree/3ae7e77e85d22a297ab0f29581a5933d04d49ea1)
+We ran NACENpy and the authors' unmodified NACEN R package (0.1.0) on the same deposited PDB files with mkdssp 4.6.1, polarity weights, a Cα distance cutoff of 7 Å, and a contact energy cutoff of 0 RT. The R run used R 4.5.1, bio3d 2.4.5, and igraph 2.1.4. We matched undirected edges by their two residue IDs and aligned the eight metrics by chain, residue number, insertion code, and residue name. [NACEN paper and R package tutorial](https://doi.org/10.1021/acs.jcim.8b00146)
 
-Both runs used the deposited coordinates, mkdssp 4.6.1, polarity weights, and the default distance and energy thresholds. The current 2PTC graph contains 223 residues in chain E and 58 in chain I. The three residues recovered in chain E are `E:184A:GLY`, `E:188A:GLY`, and `E:221A:ALA`.
+| Structure | Residues (R / NACENpy) | Edges (R / NACENpy) | Shared edges | R only | NACENpy only |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1UBQ | 76 / 76 | 175 / 175 | 175 | 0 | 0 |
+| 2PTC | 278 / 281 | 748 / 760 | 745 | 3 | 15 |
 
-| Structure and version | Nodes | Distance-qualified pairs | Edges | Backbone edges | Contact edges | Interchain contacts |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1UBQ · both versions | 76 | 290 | 175 | 75 | 130 | 0 |
-| 2PTC · 0.4.2 | 278 | 1,140 | 748 | 276 | 603 | 12 |
-| 2PTC · 0.6.0 | 281 | 1,168 | 760 | 279 | 614 | 12 |
+**2PTC edges.** The three R-only edges are the chain-boundary link `E:245:ASN`–`I:1:ARG` and two links in chain E that skip inserted residues, `E:183:ALA`–`E:184:TYR` and `E:187:GLY`–`E:188:LYS`. Both graphs contain the same 12 interchain spatial contacts. The spurious backbone link gives the R graph 13 interchain edges in total.
 
-We matched undirected edges by the unordered pair of residue IDs and compared their `backbone` and `contact` flags separately. Those counts overlap wherever an edge has both flags. In 2PTC the two versions share 746 edges, including all 12 interchain contacts. The current graph adds 14 edges and removes two backbone shortcuts from 0.4.2, ALA183–TYR184 and GLY187–LYS188 in chain E. Two shared edges change classification. CYS220–GLN221 retains only its contact flag, and PRO225–GLY226 gains a contact flag in addition to its backbone flag.
+Of the 15 edges unique to NACENpy, 10 involve the three residues with insertion codes that R discarded before DSSP (`E:184A:GLY`, `E:188A:GLY`, and `E:221A:ALA`). Four arise between shared residues whose contact energies cross the threshold after DSSP assigns a different secondary structure. The remaining edge, `E:198:PRO`–`E:212:ILE`, is a β–β contact at 5.173 Å. Its energy is +1.59 RT in R and −1.59 RT in NACENpy.
 
-The comparison below aligns residues by full ID and counts absolute differences above `1e-12`. The maximum is taken over values defined in both runs. Only the current graph has metrics for the three recovered residues. All eight 1UBQ metrics agree exactly. Both versions report missing values at the same positions for every shared residue in both structures.
+**2PTC contact energies.** NACENpy retained all 1,140 R candidates and found 28 additional pairs. The 1,140 shared pairs had identical Cα distances. Of these, 25 had different contact energies and six crossed the threshold. Five crossings added an edge. The sixth pair, `E:225:PRO`–`E:226:GLY`, was already connected by a backbone edge.
 
-| Metric | 1UBQ changed / 76 | 2PTC changed / 278 | 2PTC max. absolute difference |
+**Residue metrics.** The table counts shared residues where both values were finite and the absolute difference exceeded `1e-12`. The maximum is taken over all values finite in both implementations. The 278 shared 2PTC residues had identical polarity weights.
+
+| Metric | 1UBQ residues above tolerance | 2PTC residues above tolerance | 2PTC max. absolute difference |
 | --- | ---: | ---: | ---: |
-| K | 0 | 10 | 3 |
-| B | 0 | 226 | 1,071.697 |
-| C | 0 | 278 | 5.1923 × 10⁻⁵ |
-| Tr | 0 | 14 | 0.333333 |
-| Kw | 0 | 8 | 0.033854 |
-| Bw | 0 | 230 | 0.037674 |
-| Cw | 0 | 247 | 0.022698 |
-| Tw | 0 | 12 | 0.146699 |
+| K | 0 | 14 | 3 |
+| B | 0 | 238 | 1,074.502 |
+| C | 0 | 278 | 9.4914 × 10⁻⁵ |
+| Tr | 0 | 21 | 0.666667 |
+| Kw | 0 | 247 | 0.067707 |
+| Bw | 0 | 232 | 0.084766 |
+| Cw | 0 | 248 | 0.073335 |
+| Tw | 0 | 17 | 0.474328 |
 
-Betweenness changes most for `E:226:GLY`, from 242.806 in 0.4.2 to 1,314.503 in the current graph. Retaining the inserted residues also changes the DSSP secondary structure of five shared residues and the accessible surface area of 14. Of the 1,140 distance-qualified pairs shared by both versions, 18 change contact energy.
+The largest betweenness difference occurred at `E:226:GLY` (240.001 in R and 1,314.503 in NACENpy). The change in minimum degree from 2 to 1 affects the graph-wide scaling of `Kw`, so weighted degree can change even at residues whose degree and polarity weight agree.
 
-### NACENpy 0.4.2 compared with the original R package
-
-On 2PTC the original R graph and the NACENpy 0.4.2 graph each had **748 edges**, with **747 in common**. Version 0.4.2 removed the R-only cross-chain backbone edge and recovered the `E:198:PRO`–`E:212:ILE` contact (5.173 Å). Seven of the 1,140 candidate energies in 0.4.2 differed from the original R package, all within a chain. Only PRO198–ILE212 crossed zero.
-
-| Residue ID pairs | Original R (RT) | Zhang–Kim (RT) |
-| --- | ---: | ---: |
-| `E:51:TRP`–`E:105:LEU` and `E:51:TRP`–`E:108:LEU` | −2.93 | −2.83 |
-| `E:180:MET`–`E:229:THR` | −1.04 | −1.40 |
-| `E:198:PRO`–`E:212:ILE` | +1.59 | −1.59 |
-| `E:128:CYS`–`E:232:CYS`, `E:191:CYS`–`E:220:CYS`, and `I:14:CYS`–`I:38:CYS` | −2.47 | −2.42 |
-
-**Agreement with R after applying the chain-boundary and energy-table fixes.** Rerunning R with the Figure 1 matrices and within-chain row adjacency reproduced all candidate energies and edges from NACENpy 0.4.2 for both examples. With mkdssp 4.6.1 and polarity weights, the largest absolute difference among the 2,222 residue metric values defined in both implementations for 2PTC was **9.10 × 10⁻¹³**. At the degree-one residue `E:245:ASN`, both reported undefined `Tr`. NACENpy 0.4.2 returned `NaN` for `Tw`, while R returned 0.327628.
+In 2PTC, removing the spurious interchain edge leaves `E:245:ASN` with one neighbor. R gives this residue `Tr = 0` and `Tw = 0.327628`, and NACENpy gives `NaN` for both. This leaves 277 shared 2PTC residues with paired finite values for `Tr` and `Tw`, and 278 for each other metric.
 
 ## Contact energies from Zhang–Kim Figure 1
 
 Zhang and Kim derived environment-dependent residue contact energies from 407 protein domains. Their Figure 1 gives energies in units of RT for helix (A), β-strand (B), and coil (C). We transcribed all **1,830 printed values** and checked them against the R package's `EnergyParameters.rda`. Each same-environment triangle supplies 210 values including its diagonal, and each mixed-environment table supplies 400. Expanding the triangles gives the six 20 × 20 CSVs used by NACENpy. [Original paper](https://doi.org/10.1073/pnas.040573597) · [Figure 1 scan](https://figures.semanticscholar.org/8affde2d116a537b6c03682b5587f74cf1083af8/3-Figure1-1.png)
 
-The table lists **all 15 cells** where the original NACEN R package (0.1.0) differs from the figure. In AA and BB, the reverse entry in R already held the printed value. Version 0.4.1 corrected those nine cells. Version 0.4.2 corrects the six entries in AB, BC, and CC. All 400 cells in AC agree with the paper.
+The table lists **all 15 cells** where the original NACEN R package (0.1.0) differs from Figure 1. In each of the nine affected AA and BB cells, the reverse entry in R already held the printed value. The other six discrepancies occur in AB, BC, and CC. All 400 cells in AC agree with the paper.
 
 | Matrix (row, column environment) | Row residue | Column residue | Original R | Zhang–Kim / NACENpy (RT) |
 | --- | --- | --- | ---: | ---: |
@@ -141,13 +131,11 @@ The table lists **all 15 cells** where the original NACEN R package (0.1.0) diff
 
 The mixed tables preserve the environment of each residue. For example, helical ALA with strand ARG gives +1.26, and helical ARG with strand ALA gives +0.56. Swapping two complete residue records gives the same energy across all six tables. Only the BB PRO–ILE correction changes the sign at the default threshold. In a two-chain test at a Cα distance of 5 Å, β-PRO and β-ILE now give −1.59 and one edge in either input order.
 
-Figure 1 also resolves differences with the AAindex3 transcription. It gives −0.49 for AB[HIS, TRP] and −1.93 for AA[TRP, VAL]. AAindex3 lists −49.00 and −1.82, respectively. For AB[GLY, LYS], a dotted β label overlaps the last digit. Comparison with clear 8 and 9 glyphs elsewhere in the same panel supports the reading **+1.59**, which is the value used here. [Figure 1 scan](https://figures.semanticscholar.org/8affde2d116a537b6c03682b5587f74cf1083af8/3-Figure1-1.png) · [AAindex3 entries ZHAC000101–ZHAC000106](https://www.genome.jp/ftp/db/community/aaindex/aaindex3)
+For AB[GLY, LYS], a dotted β label overlaps the last digit in Figure 1. Comparison with clear 8 and 9 glyphs in the same panel supports the reading **+1.59** used in NACENpy. [Figure 1 scan](https://figures.semanticscholar.org/8affde2d116a537b6c03682b5587f74cf1083af8/3-Figure1-1.png)
 
 ## NACEN constructor
 
 Pass the structure as the first argument and the remaining parameters by keyword.
-
-When upgrading from 0.5.0, remove the `backbone_mode` keyword from calls that supplied it. In 0.6.0, `NACEN(pdb)` always uses the peptide-continuity rule that was the default in 0.5.0.
 
 | Parameter | Default | Meaning |
 | --- | --- | --- |
@@ -173,7 +161,7 @@ The choice of `weight_type` affects the four weighted metrics and node sizes. Al
 
 ### Custom residue weights
 
-With `weight_type="others"`, the **first TSV column must contain the weights**, one data row per retained residue in `list(net.graph)` order. The loader matches rows by position and ignores additional columns. An optional second column can hold residue IDs for checking. If a weight file was prepared with NACENpy 0.4.2, realign its rows to the full residue IDs and include weights for any insertion-coded residues. A missing or nonnumeric weight becomes `NaN`. A row-count mismatch raises `ValueError`.
+With `weight_type="others"`, the **first TSV column must contain the weights**, one data row per retained residue in `list(net.graph)` order. The loader matches rows by position and ignores additional columns. An optional second column can hold residue IDs for checking. Include a weight for every retained insertion-coded residue. A missing or nonnumeric weight becomes `NaN`. A row-count mismatch raises `ValueError`.
 
 This example uses the `1UBQ.pdb` file downloaded above. It assigns Lys48 a weight of 0.8 and all other residues 0.2. For your own measurements, align the scores to the IDs from `template.graph` before writing the file.
 

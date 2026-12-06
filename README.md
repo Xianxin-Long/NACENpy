@@ -58,7 +58,7 @@ The magenta edges show the 12 interchain contacts found by both implementations.
 ## Outputs and options
 
 - `net.graph` is a NetworkX graph. `net.contact_energy` lists residue pairs within the distance cutoff and their energies. By default, a spatial contact requires a Cα distance below 7 Å (`residue_dis`) and energy below 0 RT (`energy_threshold`).
-- `net.analyze()` returns the residue table (`NetP`) and edge list (`Edgelist`). The metrics are degree (`K`), betweenness (`B`), closeness (`C`), local clustering (`Tr`), and their node-weighted measures (`Kw`, `Bw`, `Cw`, `Tw`). `Tw` weights the complement of normalized clustering.
+- `net.analyze()` returns the residue table (`NetP`) and edge list (`Edgelist`). The metrics are degree (`K`), betweenness (`B`), closeness (`C`), local clustering (`Tr`), and their node-weighted measures (`Kw`, `Bw`, `Cw`, `Tw`). `Tw` weights the complement of normalized clustering. [Metric definitions and formulas](docs/metrics.md)
 - `weight_type` accepts `"SAS"` (default, based on solvent accessibility), `"Mass"`, `"Hydrophobicity"`, `"Polarity"`, `"none"` (unit weights), or `"others"`. For custom weights, pass `weight_type="others", weight_file="weights.tsv"`. Use a header and put one weight per row in the first column, in `list(net.graph)` order.
 
 ## Comparison with the original NACEN R package
@@ -70,6 +70,6 @@ The magenta edges show the 12 interchain contacts found by both implementations.
 
 For 1UBQ, all eight metrics agreed within 2.3 × 10⁻¹³ wherever both implementations returned a number. At terminal Gly76, R returned zero for `Tw` and NACENpy returned `NaN`. For 2PTC, retaining three insertion-coded residues and correcting backbone edges and contact energies changed the network.
 
-Times are medians of 12 runs per structure and implementation on one workstation, from local PDB input to the edge list and metrics, using mkdssp 4.6.1 and polarity weights. [Full comparison](https://github.com/Xianxin-Long/NACENpy/blob/c01161cdd4c82a818ee9f8030e4556f38c1c1ab5/README.md#comparison-with-the-original-nacen-r-package) · [Metric definitions](https://github.com/Xianxin-Long/NACENpy/blob/c01161cdd4c82a818ee9f8030e4556f38c1c1ab5/README.md#residue-metrics)
+Times are medians of 12 runs per structure and implementation on one workstation, from local PDB input to the edge list and metrics, using mkdssp 4.6.1 and polarity weights. [Full R package comparison](docs/r-comparison.md)
 
 [GNU General Public License v2.0 or later](LICENSE)

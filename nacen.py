@@ -55,12 +55,15 @@ class _PDBBuilder(_StructureBuilder):
             chain = self.chain.id
             self._segments[chain] = self._segments.get(chain, 0) + 1
 
+    def init_residue(self, resname, field, resseq, icode):
+        super().init_residue(resname, field, resseq, icode)
+        self.residue.xtra["pdb_segment"] = self._segments.get(self.chain.id, 0)
+
     def init_atom(self, name, coord, *args, **kwargs):
         line = self.lines[self.line_counter - 1]
         coord = _np.array([line[30:38], line[38:46], line[46:54]], dtype=float)
         super().init_atom(name, coord, *args, **kwargs)
         if self.residue is not None and name == "CA":
-            self.residue.xtra["pdb_segment"] = self._segments.get(self.chain.id, 0)
             self.atom.xtra["pdb_charge"] = line[78:80].strip() or _nan
             self.atom.xtra["pdb_element"] = line[76:78].strip() or _nan
             if not line[60:66].strip():
@@ -113,17 +116,39 @@ class _ProteinSelection(_Select):
         return next(atoms, None)
 
 
+def _dssp_snapshot(model, selection):
+    """Give each protein segment a chain ID for DSSP and record its original ID."""
+    builder = _StructureBuilder()
+    builder.init_structure("dssp")
+    builder.init_model(model.id)
+    symbols = _string.ascii_uppercase + _string.ascii_lowercase + _string.digits
+    available = (symbol for symbol in symbols if symbol not in model)
+    original_ids = {}
+    for chain in model:
+        segments = {}
+        for residue in chain.get_unpacked_list():
+            if not selection.accept_residue(residue):
+                continue
+            segment = residue.xtra.get("pdb_segment", 0)
+            if segment not in segments:
+                chain_id = chain.id if not segments and chain.id != " " else next(available, None)
+                if chain_id is None:
+                    raise ValueError("No unused PDB chain ID for a DSSP segment")
+                builder.init_chain(chain_id)
+                segments[segment] = builder.chain
+                original_ids[chain_id] = chain.id
+            target = segments[segment]
+            if residue.id not in target:
+                # Copy the complete site, including alternate residue identities.
+                target.add(chain[residue.id].copy())
+    return builder.get_structure(), original_ids
+
+
 def _annotations(model, selection, mkdssp):
     """Run mkdssp on a protein-only snapshot and return absolute accessibility."""
+    snapshot, original_ids = _dssp_snapshot(model, selection)
     writer = _PDBIO()
-    writer.set_structure(model)
-    # Some mkdssp versions assign a new chain ID to an empty PDB chain.
-    chains = next(writer.structure.get_models())
-    blank_alias = None
-    if " " in chains:
-        symbols = _string.ascii_uppercase + _string.ascii_lowercase + _string.digits
-        blank_alias = next(symbol for symbol in symbols if symbol not in chains)
-        chains[" "].id = blank_alias
+    writer.set_structure(snapshot)
     with _TemporaryDirectory() as directory:
         coordinate_file = _Path(directory, "protein.pdb")
         output_file = _Path(directory, "protein.dssp")
@@ -138,7 +163,7 @@ def _annotations(model, selection, mkdssp):
         )
         records, _ = _make_dssp_dict(str(output_file))
     return {
-        (" " if chain == blank_alias else chain, residue_id): values
+        (original_ids[chain], residue_id): values
         for (chain, residue_id), values in records.items()
     }
 

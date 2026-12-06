@@ -1,6 +1,6 @@
 # NACENpy
 
-NACENpy implements the **node-weighted amino acid contact energy network (NACEN)** method introduced by Yan et al. (2018) in *Node-Weighted Amino Acid Network Strategy for Characterization and Identification of Protein Functional Residues*. [DOI: 10.1021/acs.jcim.8b00146](https://doi.org/10.1021/acs.jcim.8b00146)
+NACENpy is a reimplementation of the **node-weighted amino acid contact energy network (NACEN)** method introduced by Yan et al. (2018) in *Node-Weighted Amino Acid Network Strategy for Characterization and Identification of Protein Functional Residues*. [DOI: 10.1021/acs.jcim.8b00146](https://doi.org/10.1021/acs.jcim.8b00146). NACENpy fixes spurious backbone connections across chain boundaries and corrects 15 errors in the original R package’s contact energy matrices.
 
 Import `parsePDB` and `NACEN` from `nacen`. Use `parsePDB` to read a structure with Biopython and `NACEN` to build its residue network using mkdssp and NetworkX. On that instance, call `analyze()` to compute the residue metrics and return them with the edge list, or `plot()` to draw the network.
 

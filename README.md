@@ -4,7 +4,7 @@ NACENpy implements the **node-weighted amino acid contact energy network (NACEN)
 
 Import `parsePDB` and `NACEN` from `nacen`. Use `parsePDB` to read a structure with Biopython and `NACEN` to build its residue network using mkdssp and NetworkX. On that instance, call `analyze()` to compute the residue metrics and return them with the edge list, or `plot()` to draw the network.
 
-NACENpy is distributed under GPL-2.0-or-later. The six contact-energy matrices come from Wenying Yan and Bairong Shen’s original NACEN R package. [License](LICENSE) · [AAindex residue properties](https://www.genome.jp/aaindex/)
+NACENpy is distributed under GPL-2.0-or-later. Its six contact-energy tables use the values published by Zhang and Kim in Figure 1. Yan and Shen's original NACEN R package supplied the starting tables. AAindex supplies the residue properties used for node weights. [Zhang and Kim (2000)](https://doi.org/10.1073/pnas.040573597) · [AAindex](https://www.genome.jp/aaindex/) · [License](LICENSE)
 
 ## The chain-boundary fix
 
@@ -12,27 +12,33 @@ The original R package adds a backbone edge between each pair of consecutive row
 
 NACENpy adds backbone edges **within each chain** and tests residues across chains for spatial contacts. The default cutoffs are a Cα distance below 7 Å and a contact energy below zero. The chain-boundary fix alone removes the spurious edge and gives 747 edges in 2PTC. Correcting the β–β energy for PRO–ILE also restores one contact **within chain E**, between `E:198:PRO` and `E:212:ILE` (5.173 Å). The original R graph and the current NACENpy graph each have **748 edges**, with **747 in common**. All **12 interchain contacts** are preserved. [2PTC structure](https://www.rcsb.org/structure/2PTC)
 
-## Contact-energy matrix corrections
+## Contact energies from Zhang–Kim Figure 1
 
-Exchanging the two residues in a contact must give the same energy when each residue keeps its secondary structure. We checked all six 20 × 20 tables from the R package. Nine pairs depended on input order in the original tables, six in helix–helix (`AA`) and three in strand–strand (`BB`). Coil–coil (`CC`) was already symmetric. The table lists the cell changed in each pair. Both directions now give the corrected value, in units of RT. [Zhang and Kim (2000), Figure 1](https://doi.org/10.1073/pnas.040573597)
+Zhang and Kim derived environment-dependent residue contact energies from 407 protein domains. Their Figure 1 gives energies in units of RT for helix (A), β-strand (B), and coil (C). We transcribed all **1,830 printed values** and checked them against the R package's `EnergyParameters.rda`. Each same-environment triangle supplies 210 values including its diagonal, and each mixed-environment table supplies 400. Expanding the triangles gives the six 20 × 20 CSVs used by NACENpy. [Original paper](https://doi.org/10.1073/pnas.040573597) · [Figure 1 scan](https://figures.semanticscholar.org/8affde2d116a537b6c03682b5587f74cf1083af8/3-Figure1-1.png)
 
-| Matrix | Row | Column | Original R value | Corrected value | AAindex3 value |
-| --- | --- | --- | ---: | ---: | ---: |
-| AA | ARG | PHE | −0.29 | −0.39 | −0.39 |
-| AA | ASN | PRO | +0.39 | +0.59 | +0.59 |
-| AA | GLY | CYS | −2.53 | −2.35 | −2.35 |
-| AA | GLU | TYR | −0.21 | −0.12 | −0.12 |
-| AA | GLY | ILE | −2.51 | −2.15 | −2.15 |
-| AA | PHE | VAL | −2.93 | −2.39 | −2.39 |
-| BB | PRO | ILE | +1.59 | −1.59 | −1.6 |
-| BB | TRP | LEU | −2.93 | −2.83 | −2.8 |
-| BB | MET | THR | −1.04 | −1.40 | −1.40 |
+The table lists **all 15 cells** where the original NACEN R package (0.1.0) differs from the figure. In AA and BB, the reverse entry in R already held the printed value. Version 0.4.1 corrected those nine cells. Version 0.4.2 corrects the six entries in AB, BC, and CC. All 400 cells in AC agree with the paper.
 
-For each pair, we retained the original two-decimal value from the direction that agrees with AAindex3 (`ZHAC000101` for AA and `ZHAC000104` for BB). AAindex gives one decimal for β–β PRO–ILE and TRP–LEU. Only PRO–ILE changes sign. In a two-chain test with one β-strand residue per chain and a Cα distance of 5 Å, either input order now gives −1.59 and one contact at the default threshold. [AAindex3 contact potentials](https://www.genome.jp/ftp/db/community/aaindex/aaindex3)
+| Matrix (row, column environment) | Row residue | Column residue | Original R | Zhang–Kim / NACENpy (RT) |
+| --- | --- | --- | ---: | ---: |
+| AA (helix, helix) | ARG | PHE | −0.29 | −0.39 |
+| AA | ASN | PRO | +0.39 | +0.59 |
+| AA | GLU | TYR | −0.21 | −0.12 |
+| AA | GLY | CYS | −2.53 | −2.35 |
+| AA | GLY | ILE | −2.51 | −2.15 |
+| AA | PHE | VAL | −2.93 | −2.39 |
+| AB (helix, strand) | ALA | MET | −0.91 | −0.90 |
+| AB | ALA | THR | −0.40 | −0.04 |
+| AB | GLY | ALA | −0.42 | −0.40 |
+| BB (strand, strand) | MET | THR | −1.04 | −1.40 |
+| BB | PRO | ILE | +1.59 | −1.59 |
+| BB | TRP | LEU | −2.93 | −2.83 |
+| BC (strand, coil) | ALA | VAL | −1.15 | −1.55 |
+| BC | MET | LEU | −1.22 | −1.12 |
+| CC (coil, coil) | CYS | CYS | −2.47 | −2.42 |
 
-In the mixed tables (`AB`, `AC`, `BC`), the row and column specify different environments. For example, helical ALA with strand ARG has energy +1.26, and helical ARG with strand ALA has energy +0.56. NACENpy uses the helical residue as the row in either input order for this table. Swapping the two complete residue records now gives the same energy for every entry in all six tables. [Zhang and Kim (2000), Table 2](https://pmc.ncbi.nlm.nih.gov/articles/PMC15966/)
+The mixed tables preserve the environment of each residue. For example, helical ALA with strand ARG gives +1.26, and helical ARG with strand ALA gives +0.56. Swapping two complete residue records gives the same energy across all six tables. Only the BB PRO–ILE correction changes the sign at the default threshold. In a two-chain test at a Cα distance of 5 Å, β-PRO and β-ILE now give −1.59 and one edge in either input order.
 
-The R tables also differ from AAindex at some entries where input order has no effect. For example, coil–coil CYS–CYS is −2.47 in R and NACENpy, and −2.42 in AAindex (`ZHAC000106`). The nine corrections above address order-dependent energies. [AAindex3 contact potentials](https://www.genome.jp/ftp/db/community/aaindex/aaindex3)
+Figure 1 also resolves differences with the AAindex3 transcription. It gives −0.49 for AB[HIS, TRP] and −1.93 for AA[TRP, VAL]. AAindex3 lists −49.00 and −1.82, respectively. For AB[GLY, LYS], a dotted β label overlaps the last digit. Comparison with clear 8 and 9 glyphs elsewhere in the same panel supports the reading **+1.59**, which is the value used here. [Figure 1 scan](https://figures.semanticscholar.org/8affde2d116a537b6c03682b5587f74cf1083af8/3-Figure1-1.png) · [AAindex3 entries ZHAC000101–ZHAC000106](https://www.genome.jp/ftp/db/community/aaindex/aaindex3)
 
 ## Installation
 
@@ -88,9 +94,18 @@ ax.figure.savefig("2PTC.png", dpi=180)
 
 ![2PTC network with 748 edges. Solid magenta lines mark 12 interchain contacts. The dashed purple arc between E:245:ASN and I:1:ARG marks the spurious R backbone edge and is excluded from the count.](figures/2PTC.png)
 
-Four of the 1,140 distance-qualified pairs changed energy, all within chain E. TRP51–LEU105 and TRP51–LEU108 each changed from −2.93 to −2.83, MET180–THR229 from −1.04 to −1.40, and PRO198–ILE212 from +1.59 to −1.59. Only PRO198–ILE212 crossed the default threshold and changed the network. All 290 candidate energies in the 1UBQ example above were unchanged.
+**Seven of the 1,140 candidate energies differ from the original R package** in 2PTC. All seven are within a chain. Only `E:198:PRO`–`E:212:ILE` crosses zero and adds a contact.
 
-**Agreement with R on the same graph.** After removing the spurious backbone edge and adding PRO198–ILE212 in the R graph, we reran the original R analyzer with polarity weights. Across 278 residues and eight metrics, the largest absolute difference among the 2,222 values defined in both implementations was **9.10 × 10⁻¹³**. At the degree-one residue `E:245:ASN`, both report undefined `Tr`. Python also returns `NaN` for `Tw`, while R returns 0.327628.
+| Residue ID pairs | Original R (RT) | Zhang–Kim (RT) |
+| --- | ---: | ---: |
+| `E:51:TRP`–`E:105:LEU` and `E:51:TRP`–`E:108:LEU` | −2.93 | −2.83 |
+| `E:180:MET`–`E:229:THR` | −1.04 | −1.40 |
+| `E:198:PRO`–`E:212:ILE` | +1.59 | −1.59 |
+| `E:128:CYS`–`E:232:CYS`, `E:191:CYS`–`E:220:CYS`, and `I:14:CYS`–`I:38:CYS` | −2.47 | −2.42 |
+
+Compared with NACENpy 0.4.1, only those three CYS–CYS energies changed in 2PTC. All 290 energies in 1UBQ agree with both 0.4.1 and the original R package. Rerunning both examples with the Figure 1 tables reproduced the 0.4.1 edge lists, all eight per-residue metrics, and both PNGs exactly.
+
+**Independent R check.** We reran the R implementation using the Figure 1 matrices, within-chain backbone edges, mkdssp 4.6.1, and polarity weights. R and Python agreed on every candidate energy and every edge in both structures. For 2PTC, the largest absolute difference among the 2,222 residue metric values defined in both implementations was **9.10 × 10⁻¹³**. At the degree-one residue `E:245:ASN`, both report undefined `Tr`. Python also returns `NaN` for `Tw`, while R returns 0.327628.
 
 ## NACEN constructor
 

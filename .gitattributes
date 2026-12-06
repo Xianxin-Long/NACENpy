@@ -1,0 +1,4 @@
+* text=auto
+*.pdb -text
+*.rda binary
+*.RData binary

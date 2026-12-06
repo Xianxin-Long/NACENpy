@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "NACENpy"
+version = "0.1.0"
+description = "Residue contact-energy networks from protein structures"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "GPL-2.0-or-later"
+license-files = ["LICENSE"]
+dependencies = [
+    "biopython>=1.84",
+    "matplotlib>=3.6",
+    "networkx>=3.5",
+    "numpy>=1.24",
+    "pandas>=2",
+    "scipy>=1.10",
+]
+
+[project.urls]
+Repository = "https://github.com/Xianxin-Long/NACENpy"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+nacen = ["data/*.csv"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]

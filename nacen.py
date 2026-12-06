@@ -87,8 +87,7 @@ def parsePDB(path: str | _Path) -> _Structure:
 class _ProteinSelection(_Select):
     """Select protein residues and a consistent alternate location for DSSP."""
 
-    def __init__(self, model, keep_insertions):
-        self.keep_insertions = keep_insertions
+    def __init__(self, model):
         locations = (
             atom.altloc
             for chain in model
@@ -99,9 +98,7 @@ class _ProteinSelection(_Select):
         self.altloc = min(locations, default=" ")
 
     def accept_residue(self, residue):
-        return residue.resname in _PROTEIN_RESIDUES and (
-            self.keep_insertions or residue.id[2] == " "
-        )
+        return residue.resname in _PROTEIN_RESIDUES
 
     def accept_atom(self, atom):
         if atom.altloc == " ":
@@ -168,13 +165,12 @@ def _peptide_edges(model, retained, selection):
                 yield left_node, right_node
 
 
-def _residues_and_backbone(pdb: _Structure, mkdssp: str | _Path, backbone_mode: str):
+def _residues_and_backbone(pdb: _Structure, mkdssp: str | _Path):
     """Build the residue records and backbone edges of the first model.
 
     Args:
         pdb: A Biopython structure, including any in-memory edits.
         mkdssp: Executable name or path to the DSSP program.
-        backbone_mode: Peptide continuity or legacy within-chain row adjacency.
 
     Returns:
         Residues in PDB chain order, with C-alpha and DSSP fields, and backbone edges.
@@ -182,7 +178,7 @@ def _residues_and_backbone(pdb: _Structure, mkdssp: str | _Path, backbone_mode: 
     model = next(pdb.get_models(), None)
     if model is None:
         return [], []
-    selection = _ProteinSelection(model, keep_insertions=backbone_mode == "peptide")
+    selection = _ProteinSelection(model)
     candidates = [
         (chain.id, residue, atom)
         for chain in model
@@ -230,11 +226,7 @@ def _residues_and_backbone(pdb: _Structure, mkdssp: str | _Path, backbone_mode: 
             "chain.1": chain,
             "resno.1": residue_number,
         })
-    if backbone_mode == "legacy":
-        edges = [(a["id"], b["id"]) for a, b in _pairwise(rows) if a["chain"] == b["chain"]]
-    else:
-        edges = list(_peptide_edges(model, retained, selection))
-    return rows, edges
+    return rows, list(_peptide_edges(model, retained, selection))
 
 
 def _normalize(values: _pd.Series) -> _pd.Series:
@@ -327,7 +319,6 @@ class NACEN:
         weight_type: str = "SAS",
         weight_file: str | _Path | None = None,
         mkdssp: str = "mkdssp",
-        backbone_mode: str = "peptide",
     ):
         """Annotate the first model and construct its contact and backbone edges.
 
@@ -338,12 +329,8 @@ class NACEN:
             weight_type: SAS, Mass, Hydrophobicity, Polarity, none, or others.
             weight_file: Tab-separated file with a header for the others mode.
             mkdssp: DSSP executable name or path.
-            backbone_mode: "peptide" retains insertion codes and tests C–N continuity.
-                "legacy" reproduces NACENpy 0.4.2 residue selection and backbone edges.
         """
-        if backbone_mode not in ("peptide", "legacy"):
-            raise ValueError(f"Unknown backbone mode: {backbone_mode!r}")
-        rows, backbone_edges = _residues_and_backbone(pdb, mkdssp, backbone_mode)
+        rows, backbone_edges = _residues_and_backbone(pdb, mkdssp)
         self.graph = _nx.Graph()
         self.contact_energy = _contact_energy(rows, residue_dis)
         weights = _node_weights(rows, weight_type, weight_file)

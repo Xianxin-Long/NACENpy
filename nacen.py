@@ -88,27 +88,31 @@ def parsePDB(path: str | _Path) -> _Structure:
 
 
 class _ProteinSelection(_Select):
-    """Select protein residues and a consistent alternate location for DSSP."""
+    """Select one residue identity and alternate location per protein site."""
 
     def __init__(self, model):
-        locations = (
-            atom.altloc
-            for chain in model
-            for residue in chain.get_unpacked_list()
-            for atom in residue.get_unpacked_list()
-            if atom.altloc.strip()
-        )
-        self.altloc = min(locations, default=" ")
+        self._choices = {}
+        for chain in model:
+            for residue in chain.get_unpacked_list():
+                if residue.resname not in _PROTEIN_RESIDUES:
+                    continue
+                labels = (a.altloc for a in residue.get_unpacked_list() if a.altloc.strip())
+                choice = (min(labels, default=" "), residue.resname)
+                key = (chain.id, residue.id)
+                self._choices[key] = min(choice, self._choices.get(key, choice))
 
     def accept_residue(self, residue):
-        return residue.resname in _PROTEIN_RESIDUES
+        choice = self._choices.get((residue.parent.id, residue.id))
+        return choice is not None and residue.resname == choice[1]
 
     def accept_atom(self, atom):
         if atom.altloc == " ":
             return True
-        alternatives = atom.parent[atom.id]
+        residue = atom.parent
+        label, _ = self._choices[residue.parent.id, residue.id]
+        alternatives = residue[atom.id]
         has_blank = alternatives.is_disordered() == 2 and alternatives.disordered_has_id(" ")
-        return atom.altloc == self.altloc and not has_blank
+        return atom.altloc == label and not has_blank
 
     def _selected_atom(self, residue, name):
         """Return the atom with the named ID in the conformer written to DSSP."""
@@ -137,10 +141,7 @@ def _dssp_snapshot(model, selection):
                 builder.init_chain(chain_id)
                 segments[segment] = builder.chain
                 original_ids[chain_id] = chain.id
-            target = segments[segment]
-            if residue.id not in target:
-                # Copy the complete site, including alternate residue identities.
-                target.add(chain[residue.id].copy())
+            segments[segment].add(residue.copy())
     return builder.get_structure(), original_ids
 
 
@@ -155,7 +156,8 @@ def _annotations(model, selection, mkdssp):
         with coordinate_file.open("w", encoding="ascii") as handle:
             # mkdssp 4 uses HEADER to distinguish PDB coordinates from mmCIF.
             handle.write("HEADER    PROTEIN STRUCTURE                       01-JAN-00   0000\n")
-            writer.save(handle, select=selection)
+            # The snapshot has its own chain IDs after splitting at TER.
+            writer.save(handle, select=_ProteinSelection(next(snapshot.get_models())))
         _subprocess.run(
             [str(mkdssp), str(coordinate_file), str(output_file)],
             check=True,

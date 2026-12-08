@@ -73,7 +73,7 @@ Of these 15 corrections, only BB[PRO, ILE] changes sign. In a two-chain check wi
 
 ## Runtime
 
-We measured wall time from reading the local PDB through DSSP and graph construction to return of the edge list and all eight metrics. NACENpy ran `NACEN(parsePDB(path), weight_type="Polarity").analyze()`. R ran `NACENConstructor()` with polarity weights and plotting disabled, followed by `NACENAnalyzer()`. The interval excludes interpreter startup, package imports, downloads, and plotting.
+We measured wall time from reading the local PDB through DSSP and graph construction to return of the edge list and all eight metrics. The equivalent call in the current NACENpy API is `NACEN(path, weight_type="Polarity").analyze()`. R ran `NACENConstructor()` with polarity weights and plotting disabled, followed by `NACENAnalyzer()`. The interval excludes interpreter startup, package imports, downloads, and plotting.
 
 | Structure | NACENpy median [Q1–Q3], s | Original R median [Q1–Q3], s | Ratio of medians (R / NACENpy) |
 | --- | ---: | ---: | ---: |

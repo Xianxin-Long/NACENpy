@@ -20,7 +20,7 @@ from Bio.PDB.Polypeptide import is_aa as _is_aa
 from Bio.PDB.Structure import Structure as _Structure
 from Bio.PDB.StructureBuilder import StructureBuilder as _StructureBuilder
 
-__all__ = ["NACEN", "parsePDB"]
+__all__ = ["NACEN"]
 
 
 # Bio3D's aa.table defines both the protein selection and the AAindex aliases.
@@ -68,23 +68,6 @@ class _PDBBuilder(_StructureBuilder):
             self.atom.xtra["pdb_element"] = line[76:78].strip() or _nan
             if not line[60:66].strip():
                 self.atom.xtra["pdb_missing_bfactor"] = True
-
-
-def parsePDB(path: str | _Path) -> _Structure:
-    """Read a local PDB coordinate file.
-
-    Args:
-        path: Path to a PDB file.
-
-    Returns:
-        A Biopython structure containing the original coordinates and chain IDs.
-    """
-    path = _Path(path)
-    lines = path.read_text(encoding="ascii", errors="replace").splitlines(True)
-    # PDBParser omits blank coordinate lines from its builder line counter.
-    lines = [line for line in lines if line.strip()] or lines
-    parser = _PDBParser(QUIET=True, structure_builder=_PDBBuilder(lines))
-    return parser.get_structure(path.stem, _StringIO("".join(lines)))
 
 
 class _ProteinSelection(_Select):
@@ -358,7 +341,12 @@ class NACEN:
             mkdssp: DSSP executable name or path.
         """
         if isinstance(pdb, (str, _Path)):
-            pdb = parsePDB(pdb)
+            path = _Path(pdb)
+            lines = path.read_text(encoding="ascii", errors="replace").splitlines(True)
+            # PDBParser omits blank coordinate lines from its builder line counter.
+            lines = [line for line in lines if line.strip()] or lines
+            parser = _PDBParser(QUIET=True, structure_builder=_PDBBuilder(lines))
+            pdb = parser.get_structure(path.stem, _StringIO("".join(lines)))
         rows, backbone_edges = _residues_and_backbone(pdb, mkdssp)
         self.graph = _nx.Graph()
         self.contact_energy = _contact_energy(rows, residue_dis)

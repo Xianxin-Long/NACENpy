@@ -339,7 +339,7 @@ class NACEN:
 
     def __init__(
         self,
-        pdb: _Structure,
+        pdb: str | _Path | _Structure,
         *,
         residue_dis: float = 7.0,
         energy_threshold: float = 0.0,
@@ -350,13 +350,15 @@ class NACEN:
         """Annotate the first model and construct its contact and backbone edges.
 
         Args:
-            pdb: A Biopython structure, for example the result of parsePDB().
+            pdb: Path to a local PDB file or a Biopython structure.
             residue_dis: Exclusive C-alpha distance cutoff in angstroms.
             energy_threshold: Exclusive contact energy cutoff.
             weight_type: SAS, Mass, Hydrophobicity, Polarity, none, or others.
             weight_file: Tab-separated file with a header for the others mode.
             mkdssp: DSSP executable name or path.
         """
+        if isinstance(pdb, (str, _Path)):
+            pdb = parsePDB(pdb)
         rows, backbone_edges = _residues_and_backbone(pdb, mkdssp)
         self.graph = _nx.Graph()
         self.contact_energy = _contact_energy(rows, residue_dis)

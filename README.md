@@ -22,10 +22,10 @@ Both examples use polarity weights and a Fruchterman–Reingold layout. Larger n
 
 ```python
 from urllib.request import urlretrieve
-from nacen import NACEN, parsePDB
+from nacen import NACEN
 
 urlretrieve("https://files.rcsb.org/download/1UBQ.pdb", "1UBQ.pdb")
-net = NACEN(parsePDB("1UBQ.pdb"), weight_type="Polarity")
+net = NACEN("1UBQ.pdb", weight_type="Polarity")
 metrics = net.analyze()["NetP"].set_index("ID")
 print(metrics.loc["A:48:LYS", ["K", "B", "C", "Tr", "Kw", "Bw", "Cw", "Tw"]])
 
@@ -39,10 +39,10 @@ ax.figure.savefig("1UBQ.png", dpi=180)
 
 ```python
 from urllib.request import urlretrieve
-from nacen import NACEN, parsePDB
+from nacen import NACEN
 
 urlretrieve("https://files.rcsb.org/download/2PTC.pdb", "2PTC.pdb")
-net = NACEN(parsePDB("2PTC.pdb"), weight_type="Polarity")
+net = NACEN("2PTC.pdb", weight_type="Polarity")
 edges = net.analyze()["Edgelist"]
 print(len(net.graph), len(edges))  # 281 residues, 760 edges
 
